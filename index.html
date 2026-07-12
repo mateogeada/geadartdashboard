@@ -339,19 +339,24 @@ async function submitLogin(){
 
   if(loginMode === 'signup'){
     const pass2 = document.getElementById('login-pass2').value;
-    if(pass !== pass2){ errEl.textContent = 'Las contraseñas no coinciden.'; btn.disabled=false; renderLoginMode(); return; }
+    if(pass !== pass2){ errEl.textContent = 'Las contraseñas no coinciden.'; btn.textContent='Crear cuenta'; btn.disabled=false; return; }
     const { data, error } = await sb.auth.signUp({ email, password: pass });
-    if(error){ errEl.textContent = error.message; btn.disabled=false; renderLoginMode(); return; }
+    if(error){ errEl.textContent = error.message; btn.textContent='Crear cuenta'; btn.disabled=false; return; }
     if(data.session){
       currentUserId = data.user.id;
       enterApp();
     } else {
-      errEl.textContent = 'Cuenta creada. Revisá tu email para confirmar la cuenta antes de ingresar.';
-      btn.disabled=false; renderLoginMode();
+      errEl.textContent = '✓ Cuenta creada. Revisá tu email y tocá el link de confirmación, después volvé acá a iniciar sesión.';
+      btn.textContent='Crear cuenta'; btn.disabled=false;
     }
   } else {
     const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
-    if(error){ errEl.textContent = 'Email o contraseña incorrectos.'; btn.disabled=false; renderLoginMode(); return; }
+    if(error){
+      errEl.textContent = error.message.includes('Email not confirmed')
+        ? 'Todavía no confirmaste tu email. Revisá tu casilla y tocá el link de confirmación.'
+        : 'Email o contraseña incorrectos.';
+      btn.textContent='Ingresar'; btn.disabled=false; return;
+    }
     currentUserId = data.user.id;
     enterApp();
   }
@@ -689,7 +694,7 @@ function renderClientes(){
       </thead>
       <tbody>
         ${filtered.length ? filtered.map(c=>`
-          <tr onclick="openClientDetail(${c.id})">
+          <tr onclick="openClientDetail('${c.id}')">
             <td>
               <div class="entity-cell">
                 <div class="avatar" style="background-color:${c.photo?'transparent':cbg(c.color)};color:${ctx(c.color)};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div>
@@ -717,25 +722,25 @@ function renderClientDetail(){
     <div class="client-detail">
       <div class="back-link" onclick="state.selectedClientId=null; render();">← Volver a clientes</div>
       <div class="cd-header">
-        <div class="avatar cd-avatar" onclick="startPhotoUpload('client', ${c.id})" style="background-color:${c.photo?'transparent':cbg(c.color)};color:${ctx(c.color)};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div>
+        <div class="avatar cd-avatar" onclick="startPhotoUpload('client', '${c.id}')" style="background-color:${c.photo?'transparent':cbg(c.color)};color:${ctx(c.color)};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div>
         <div>
-          <div class="cd-name-row"><h2 class="cd-name">${c.name}</h2><span class="edit-pencil" onclick="renameClient(${c.id})">✎</span></div>
-          <div class="cd-company-row"><div class="cd-company">${c.company||'Sin empresa / rubro'}</div><span class="edit-pencil" onclick="renameClientCompany(${c.id})">✎</span></div>
+          <div class="cd-name-row"><h2 class="cd-name">${c.name}</h2><span class="edit-pencil" onclick="renameClient('${c.id}')">✎</span></div>
+          <div class="cd-company-row"><div class="cd-company">${c.company||'Sin empresa / rubro'}</div><span class="edit-pencil" onclick="renameClientCompany('${c.id}')">✎</span></div>
         </div>
         <div style="margin-left:auto; display:flex; align-items:center; gap:8px;">
-          <select class="status-select" onchange="updateClientField(${c.id},'status', this.value)">
+          <select class="status-select" onchange="updateClientField('${c.id}','status', this.value)">
             ${['activo','inactivo','recurrente'].map(s=>`<option value="${s}" ${c.status===s?'selected':''}>${s[0].toUpperCase()+s.slice(1)}</option>`).join('')}
           </select>
-          <button class="btn-icon" title="Eliminar cliente" onclick="deleteClient(${c.id})">🗑</button>
+          <button class="btn-icon" title="Eliminar cliente" onclick="deleteClient('${c.id}')">🗑</button>
         </div>
       </div>
 
       <div class="field-label">En qué se está trabajando</div>
-      <input value="${c.currentProject||''}" placeholder="Ej: Rediseño de identidad" onchange="updateClientField(${c.id},'currentProject', this.value)">
+      <input value="${c.currentProject||''}" placeholder="Ej: Rediseño de identidad" onchange="updateClientField('${c.id}','currentProject', this.value)">
 
       <div class="two-col" style="margin-top:12px">
-        <div><div class="field-label" style="margin-top:0">Desde</div><input type="date" value="${c.workStart||''}" onchange="updateClientField(${c.id},'workStart', this.value)"></div>
-        <div><div class="field-label" style="margin-top:0">Hasta</div><input type="date" value="${c.workEnd||''}" onchange="updateClientField(${c.id},'workEnd', this.value)"></div>
+        <div><div class="field-label" style="margin-top:0">Desde</div><input type="date" value="${c.workStart||''}" onchange="updateClientField('${c.id}','workStart', this.value)"></div>
+        <div><div class="field-label" style="margin-top:0">Hasta</div><input type="date" value="${c.workEnd||''}" onchange="updateClientField('${c.id}','workEnd', this.value)"></div>
       </div>
 
       <div class="field-label">Tareas del proyecto (carruseles, historias, reels, etc.)</div>
@@ -744,10 +749,10 @@ function renderClientDetail(){
           <div class="deliverable-card-head">
             <div class="deliverable-name">${d.name}</div>
             <span class="muted">${d.done} / ${d.requested}</span>
-            <span class="deliverable-del" onclick="removeDeliverable(${c.id},${d.id})">✕</span>
+            <span class="deliverable-del" onclick="removeDeliverable('${c.id}',${d.id})">✕</span>
           </div>
           <div class="deliv-squares">
-            ${Array.from({length:d.requested}).map((_,i)=>`<button class="deliv-square ${i<d.done?'filled':''}" onclick="toggleDeliverableSquare(${c.id},${d.id},${i})"></button>`).join('')}
+            ${Array.from({length:d.requested}).map((_,i)=>`<button class="deliv-square ${i<d.done?'filled':''}" onclick="toggleDeliverableSquare('${c.id}',${d.id},${i})"></button>`).join('')}
           </div>
           <div class="deliv-message ${d.done>=d.requested?'complete':''}">${d.done>=d.requested ? '¡Tarea completa!' : `Te restan ${d.requested-d.done} ${d.name.toLowerCase()} para completar la tarea`}</div>
         </div>
@@ -755,13 +760,13 @@ function renderClientDetail(){
       <div class="inline-form">
         <input id="deliv-name-${c.id}" placeholder="Ej: Carruseles">
         <input id="deliv-qty-${c.id}" type="number" placeholder="Cantidad" style="max-width:100px">
-        <button class="btn btn-ghost btn-sm" onclick="addDeliverable(${c.id})">+ Agregar</button>
+        <button class="btn btn-ghost btn-sm" onclick="addDeliverable('${c.id}')">+ Agregar</button>
       </div>
 
       <div class="field-label">Total presupuestado</div>
       <div class="money-row">
-        <input type="number" value="${c.totalBilled||0}" onchange="updateClientField(${c.id},'totalBilled', parseFloat(this.value)||0)">
-        <select onchange="updateClientField(${c.id},'currency', this.value)">
+        <input type="number" value="${c.totalBilled||0}" onchange="updateClientField('${c.id}','totalBilled', parseFloat(this.value)||0)">
+        <select onchange="updateClientField('${c.id}','currency', this.value)">
           <option value="ARS" ${c.currency==='ARS'?'selected':''}>ARS</option>
           <option value="USD" ${c.currency==='USD'?'selected':''}>USD</option>
         </select>
@@ -769,23 +774,23 @@ function renderClientDetail(){
 
       <div class="field-label">Color en calendario y avatar</div>
       <div class="color-grid">
-        ${PALETTE.map(p=>`<div class="color-dot ${c.color===p?'selected':''}" style="background:${cbg(p)}" onclick="updateClientField(${c.id},'color','${p}')"></div>`).join('')}
+        ${PALETTE.map(p=>`<div class="color-dot ${c.color===p?'selected':''}" style="background:${cbg(p)}" onclick="updateClientField('${c.id}','color','${p}')"></div>`).join('')}
       </div>
 
       <div class="field-label">Links y carpetas</div>
-      ${c.links.map((l,i)=>`<div class="link-row"><a href="${l.url}" target="_blank">📁 ${l.label}</a><span onclick="removeLink(${c.id},${i})" style="cursor:pointer;color:var(--text-secondary)">✕</span></div>`).join('') || '<div class="muted">Sin links todavía.</div>'}
+      ${c.links.map((l,i)=>`<div class="link-row"><a href="${l.url}" target="_blank">📁 ${l.label}</a><span onclick="removeLink('${c.id}',${i})" style="cursor:pointer;color:var(--text-secondary)">✕</span></div>`).join('') || '<div class="muted">Sin links todavía.</div>'}
       <div class="inline-form">
         <input id="link-label-${c.id}" placeholder="Nombre (ej: Carpeta Drive)">
         <input id="link-url-${c.id}" placeholder="URL">
-        <button class="btn btn-ghost btn-sm" onclick="addLink(${c.id})">+</button>
+        <button class="btn btn-ghost btn-sm" onclick="addLink('${c.id}')">+</button>
       </div>
 
       <div class="field-label">Assets descargables</div>
-      ${c.assets.map((a,i)=>`<div class="asset-row"><a href="${a.url}" target="_blank">⬇ ${a.label}</a><span onclick="removeAsset(${c.id},${i})" style="cursor:pointer;color:var(--text-secondary)">✕</span></div>`).join('') || '<div class="muted">Sin assets todavía.</div>'}
+      ${c.assets.map((a,i)=>`<div class="asset-row"><a href="${a.url}" target="_blank">⬇ ${a.label}</a><span onclick="removeAsset('${c.id}',${i})" style="cursor:pointer;color:var(--text-secondary)">✕</span></div>`).join('') || '<div class="muted">Sin assets todavía.</div>'}
       <div class="inline-form">
         <input id="asset-label-${c.id}" placeholder="Nombre del archivo">
         <input id="asset-url-${c.id}" placeholder="URL del archivo">
-        <button class="btn btn-ghost btn-sm" onclick="addAsset(${c.id})">+</button>
+        <button class="btn btn-ghost btn-sm" onclick="addAsset('${c.id}')">+</button>
       </div>
     </div>
   `;
@@ -1051,17 +1056,17 @@ function renderBudgets(){
         <div>
           ${state.budgets.length ? state.budgets.map(b=>`
             <div class="history-item">
-              <div class="history-thumb" onclick="loadBudgetIntoForm(${b.id})"><div class="history-thumb-inner">${buildQuoteDocHTML({
+              <div class="history-thumb" onclick="loadBudgetIntoForm('${b.id}')"><div class="history-thumb-inner">${buildQuoteDocHTML({
                 clientName:b.client, company:b.clientCompany, clientPhone:b.clientPhone, clientEmail:b.clientEmail, showPhone:b.showPhone, showEmail:b.showEmail, date:b.date, valid:b.validUntil, showPrices:b.showPrices,
                 items:b.items, currency:b.currency, dias:b.dias, pagos:b.pagos, rondas:b.rondas, valorMod:b.valorMod, total:b.total,
                 myName:state.profile.name, myEmail:state.profile.email, myPhone:state.profile.phone, myLocation:state.profile.location
               })}</div></div>
-              <div class="history-info" onclick="loadBudgetIntoForm(${b.id})">
+              <div class="history-info" onclick="loadBudgetIntoForm('${b.id}')">
                 <div>Presupuesto - ${b.client} - ${b.date}</div>
                 <div class="h-total">${fmtMoney(b.total, b.currency)}</div>
               </div>
               <div class="history-actions">
-                <button class="btn btn-ghost btn-sm" onclick="openDownloadModal(${b.id})">⬇ PDF</button>
+                <button class="btn btn-ghost btn-sm" onclick="openDownloadModal('${b.id}')">⬇ PDF</button>
               </div>
             </div>
           `).join('') : '<div class="muted">Todavía no guardaste presupuestos.</div>'}
@@ -1235,7 +1240,7 @@ function openDownloadModal(id){
     <div class="field"><label>Nombre del archivo</label><input id="pdf-filename" value="${defaultName}"></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
-      <button class="btn btn-primary" id="pdf-download-btn" onclick="confirmDownloadPDF(${id})">Descargar PDF</button>
+      <button class="btn btn-primary" id="pdf-download-btn" onclick="confirmDownloadPDF('${id}')">Descargar PDF</button>
     </div>
   `;
   document.getElementById('modal-bg').classList.add('show');
@@ -1309,7 +1314,7 @@ function renderCalendar(){
           <div class="cal-cell ${cell.out?'out':''} ${isToday?'today':''}" ${cell.dateStr?`onclick="openEventModal('${cell.dateStr}')"`:''}>
             <div class="cal-daynum">${cell.day}</div>
             ${dayEvents.map(e=>`
-              <div class="event-chip ${e.done?'done':''}" style="background:${cbg(e.color)}; color:${ctx(e.color)}" onclick="event.stopPropagation(); toggleEventDone(${e.id})">
+              <div class="event-chip ${e.done?'done':''}" style="background:${cbg(e.color)}; color:${ctx(e.color)}" onclick="event.stopPropagation(); toggleEventDone('${e.id}')">
                 <div class="event-avatar" style="background-size:cover;background-position:center;background-image:${(()=>{ const cl=state.clients.find(x=>x.name===e.client); return cl&&cl.photo?`url(${cl.photo})`:'none'; })()};background-color:${ctx(e.color)}">${(()=>{ const cl=state.clients.find(x=>x.name===e.client); return (cl&&cl.photo)?'' : (e.client?initials(e.client):'—'); })()}</div>
                 <div class="event-text">
                   <span class="event-title">${e.done?'✓ ':''}${e.title}</span>
@@ -1406,13 +1411,13 @@ function renderProspects(){
           const medio = getMedio(p.medio);
           const st = getStatus(p.status);
           return `
-          <tr onclick="openProspectModal(${p.id})">
+          <tr onclick="openProspectModal('${p.id}')">
             <td><div class="entity-cell"><div class="avatar" style="background-color:${p.photo?'transparent':cbg(p.color||'slate')};color:${ctx(p.color||'slate')};background-image:${p.photo?`url(${p.photo})`:'none'}">${p.photo?'':initials(p.name)}</div><div class="e-name">${p.name}</div></div></td>
             <td>${p.reason}</td>
             <td>${medio ? `<span class="badge" style="background:${cbg(medio.color)};color:${ctx(medio.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px">${MEDIO_ICONS[medio.key]}</svg>${medio.label}</span>` : '<span class="muted">—</span>'}</td>
             <td>${p.date}</td>
             <td onclick="event.stopPropagation()">
-              <select onchange="updateProspectStatus(${p.id}, this.value)" style="width:auto;padding:5px 10px;font-weight:700;border:none;background:${cbg(st.color)};color:${ctx(st.color)};border-radius:20px;">
+              <select onchange="updateProspectStatus('${p.id}', this.value)" style="width:auto;padding:5px 10px;font-weight:700;border:none;background:${cbg(st.color)};color:${ctx(st.color)};border-radius:20px;">
                 ${state.prospectStatuses.map(s=>`<option value="${s.key}" ${p.status===s.key?'selected':''}>${s.label}</option>`).join('')}
                 <option value="__new__">+ Nuevo estado...</option>
               </select>
@@ -1438,7 +1443,7 @@ function openNewStatusModal(prospectId){
     <div class="color-grid">${PALETTE.map((p,i)=>`<div class="color-dot ${i===0?'selected':''}" style="background:${cbg(p)}" onclick="selectNewStatusColor('${p}', this)"></div>`).join('')}</div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
-      <button class="btn btn-primary" onclick="confirmNewStatus(${prospectId||'null'})">Crear estado</button>
+      <button class="btn btn-primary" onclick="confirmNewStatus(${prospectId ? `'${prospectId}'` : 'null'})">Crear estado</button>
     </div>
   `;
   document.getElementById('modal-bg').classList.add('show');
@@ -1461,7 +1466,7 @@ function openProspectModal(id){
   const p = id ? state.prospects.find(x=>x.id===id) : null;
   document.getElementById('modal-content').innerHTML = `
     <h3>${p?'Editar':'Nuevo'} prospecto</h3>
-    ${p ? `<div class="modal-avatar-edit" onclick="startPhotoUpload('prospect', ${p.id})" style="background-color:${p.photo?'transparent':cbg(p.color||'slate')};color:${ctx(p.color||'slate')};background-image:${p.photo?`url(${p.photo})`:'none'}">${p.photo?'':initials(p.name)}</div>` : ''}
+    ${p ? `<div class="modal-avatar-edit" onclick="startPhotoUpload('prospect', '${p.id}')" style="background-color:${p.photo?'transparent':cbg(p.color||'slate')};color:${ctx(p.color||'slate')};background-image:${p.photo?`url(${p.photo})`:'none'}">${p.photo?'':initials(p.name)}</div>` : ''}
     <div class="field"><label>Nombre / empresa</label><input id="np-name" value="${p?p.name:''}"></div>
     <div class="field"><label>Para qué le hablaste</label><input id="np-reason" value="${p?p.reason:''}"></div>
     <div class="two-col">
@@ -1472,9 +1477,9 @@ function openProspectModal(id){
     </div>
     <div class="field"><label>Notas</label><textarea id="np-notes" rows="3">${p?p.notes||'':''}</textarea></div>
     <div class="modal-actions">
-      ${p ? `<button class="btn-icon" title="Eliminar prospecto" onclick="deleteProspect(${p.id})" style="margin-right:auto;">🗑</button>` : ''}
+      ${p ? `<button class="btn-icon" title="Eliminar prospecto" onclick="deleteProspect('${p.id}')" style="margin-right:auto;">🗑</button>` : ''}
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
-      <button class="btn btn-primary" onclick="saveProspect(${id||'null'})">Guardar</button>
+      <button class="btn btn-primary" onclick="saveProspect(${id ? `'${id}'` : 'null'})">Guardar</button>
     </div>
   `;
   document.getElementById('modal-bg').classList.add('show');
@@ -1525,7 +1530,7 @@ function renderCollaborators(){
       <thead><tr><th>Nombre</th><th>Especialidad</th><th>Contacto</th><th>Precio</th><th>Calidad</th><th>Notas</th></tr></thead>
       <tbody>
         ${filtered.length ? filtered.map(c=>`
-          <tr onclick="openCollabModal(${c.id})">
+          <tr onclick="openCollabModal('${c.id}')">
             <td><div class="entity-cell"><div class="avatar" style="background-color:${c.photo?'transparent':cbg(c.color||'slate')};color:${ctx(c.color||'slate')};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div><div class="e-name">${c.name} ${c.portfolio?`<a href="${c.portfolio}" target="_blank" onclick="event.stopPropagation()" style="font-size:11px;color:var(--accent-dark)">↗</a>`:''}</div></div></td>
             <td><span class="badge" style="background:${cbg(specialtyColor(c.specialty))};color:${ctx(specialtyColor(c.specialty))}">${c.specialty}</span></td>
             <td>${c.contact}</td>
@@ -1544,7 +1549,7 @@ function openCollabModal(id){
   const tempColor = c ? c.color : PALETTE[state.collaborators.length%PALETTE.length];
   document.getElementById('modal-content').innerHTML = `
     <h3>${c?'Editar':'Nuevo'} colaborador</h3>
-    ${c ? `<div class="modal-avatar-edit" onclick="startPhotoUpload('collab', ${c.id})" style="background-color:${c.photo?'transparent':cbg(c.color||'slate')};color:${ctx(c.color||'slate')};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div>` : ''}
+    ${c ? `<div class="modal-avatar-edit" onclick="startPhotoUpload('collab', '${c.id}')" style="background-color:${c.photo?'transparent':cbg(c.color||'slate')};color:${ctx(c.color||'slate')};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div>` : ''}
     <div class="two-col">
       <div class="field"><label>Nombre</label><input id="ncl-name" value="${c?c.name:''}"></div>
       <div class="field"><label>Especialidad</label><input id="ncl-specialty" list="specialty-datalist" value="${c?c.specialty:''}"></div>
@@ -1560,9 +1565,9 @@ function openCollabModal(id){
     <div class="field"><label>Portfolio (link)</label><input id="ncl-portfolio" value="${c?c.portfolio||'':''}"></div>
     <div class="field"><label>Notas</label><textarea id="ncl-notes" rows="2">${c?c.notes||'':''}</textarea></div>
     <div class="modal-actions">
-      ${c ? `<button class="btn-icon" title="Eliminar colaborador" onclick="deleteCollab(${c.id})" style="margin-right:auto;">🗑</button>` : ''}
+      ${c ? `<button class="btn-icon" title="Eliminar colaborador" onclick="deleteCollab('${c.id}')" style="margin-right:auto;">🗑</button>` : ''}
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
-      <button class="btn btn-primary" onclick="saveCollab(${id||'null'})">Guardar</button>
+      <button class="btn btn-primary" onclick="saveCollab(${id ? `'${id}'` : 'null'})">Guardar</button>
     </div>
   `;
   document.getElementById('modal-bg').classList.add('show');
