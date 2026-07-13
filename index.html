@@ -105,6 +105,9 @@
   .entity-cell .e-name{ font-weight:700; font-size:13.5px; }
   .entity-cell .e-sub{ font-size:12px; color:var(--text-secondary); }
   .chk{ width:16px; height:16px; }
+  .drag-handle{ cursor:grab; color:var(--text-secondary); text-align:center; font-size:15px; user-select:none; }
+  .drag-handle:active{ cursor:grabbing; }
+  .data-table tbody tr{ }
   .progress-wrap{ display:flex; align-items:center; gap:8px; }
   .progress-bar{ width:70px; height:6px; background:#ECECEE; border-radius:4px; overflow:hidden; flex-shrink:0; }
   .progress-fill{ height:100%; background:var(--accent-dark); border-radius:4px; }
@@ -143,6 +146,12 @@
   .field-label{ font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-secondary); margin:20px 0 8px 0; letter-spacing:.04em; }
   .link-row, .asset-row{ display:flex; align-items:center; justify-content:space-between; padding:11px 14px; background:#F6F5F3; border-radius:10px; font-size:13.5px; margin-bottom:7px; }
   .link-row a, .asset-row a{ color:var(--accent-dark); text-decoration:none; font-weight:600; }
+  .folder-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:14px; margin-bottom:10px; }
+  .folder-card{ position:relative; }
+  .folder-card-img{ aspect-ratio:1/1; border-radius:14px; background:#F0EEFB; display:flex; align-items:center; justify-content:center; font-size:34px; cursor:pointer; background-size:cover; background-position:center; border:1px solid var(--border); }
+  .folder-card-img:hover::after{ content:'✎'; position:absolute; inset:0; background:rgba(0,0,0,.35); color:#fff; display:flex; align-items:center; justify-content:center; font-size:22px; border-radius:14px; }
+  .folder-card-label{ display:block; text-align:center; font-size:12.5px; font-weight:700; color:var(--accent-dark); text-decoration:none; margin-top:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .folder-card-del{ position:absolute; top:6px; right:6px; width:20px; height:20px; border-radius:50%; background:rgba(0,0,0,.55); color:#fff; display:flex; align-items:center; justify-content:center; font-size:11px; cursor:pointer; }
   select, input, textarea{ font-family:inherit; font-size:14px; padding:11px 13px; border-radius:9px; border:1px solid var(--border); width:100%; background:#fff; color:var(--text-primary); }
   textarea{ resize:vertical; line-height:1.4; }
   input:disabled{ background:#F6F5F3; color:var(--text-secondary); }
@@ -499,7 +508,7 @@ function clientProgress(c){
 }
 
 /* ---------------- FOTOS con recorte (robusto: lee la posición real en pantalla) ---------------- */
-function startPhotoUpload(kind, id){
+function startPhotoUpload(kind, id, extra){
   const input = document.createElement('input');
   input.type = 'file'; input.accept = 'image/*';
   input.onchange = (e)=>{
@@ -512,6 +521,7 @@ function startPhotoUpload(kind, id){
         else if(kind==='client'){ state.clients.find(c=>c.id===id).photo = croppedDataUrl; saveKey('clients'); renderClientDetail(); }
         else if(kind==='collab'){ state.collaborators.find(c=>c.id===id).photo = croppedDataUrl; saveKey('collaborators'); openCollabModal(id); }
         else if(kind==='prospect'){ state.prospects.find(p=>p.id===id).photo = croppedDataUrl; saveKey('prospects'); openProspectModal(id); }
+        else if(kind==='link'){ state.clients.find(c=>c.id===id).links[extra].image = croppedDataUrl; saveKey('clients'); renderClientDetail(); }
       });
     };
     reader.readAsDataURL(file);
@@ -649,6 +659,23 @@ function render(){
   renderers[state.tab]();
 }
 
+/* ---------------- DRAG & DROP para reordenar filas ---------------- */
+let dragSourceId = null;
+function dragStartRow(e, id){ dragSourceId = id; e.dataTransfer.effectAllowed = 'move'; }
+function dropRow(e, targetId, arrName, rerenderFn){
+  e.preventDefault();
+  if(!dragSourceId || dragSourceId===targetId) return;
+  const arr = state[arrName];
+  const fromIdx = arr.findIndex(x=>String(x.id)===String(dragSourceId));
+  const toIdx = arr.findIndex(x=>String(x.id)===String(targetId));
+  if(fromIdx<0||toIdx<0) return;
+  const [moved] = arr.splice(fromIdx,1);
+  arr.splice(toIdx,0,moved);
+  dragSourceId = null;
+  saveKey(arrName);
+  rerenderFn();
+}
+
 /* ---------------- CLIENTES ---------------- */
 let clientFilter = 'todos';
 let clientSearch = '';
@@ -685,6 +712,7 @@ function renderClientes(){
     <table class="data-table">
       <thead>
         <tr>
+          <th style="width:24px"></th>
           <th>Cliente o empresa</th>
           <th>Estado</th>
           <th>Trabajando en</th>
@@ -694,7 +722,8 @@ function renderClientes(){
       </thead>
       <tbody>
         ${filtered.length ? filtered.map(c=>`
-          <tr onclick="openClientDetail('${c.id}')">
+          <tr draggable="true" ondragstart="dragStartRow(event,'${c.id}')" ondragover="event.preventDefault()" ondrop="dropRow(event,'${c.id}','clients',renderClientes)" onclick="openClientDetail('${c.id}')">
+            <td class="drag-handle" onclick="event.stopPropagation()">⠿</td>
             <td>
               <div class="entity-cell">
                 <div class="avatar" style="background-color:${c.photo?'transparent':cbg(c.color)};color:${ctx(c.color)};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div>
@@ -706,7 +735,7 @@ function renderClientes(){
             <td>${(()=>{ const p=clientProgress(c); return p.pct===null ? '<span class="muted">—</span>' : `<div class="progress-wrap"><div class="progress-bar"><div class="progress-fill" style="width:${p.pct}%"></div></div><span class="progress-pct">${p.pct}%</span></div>`; })()}</td>
             <td style="text-align:right;color:var(--text-secondary)">›</td>
           </tr>
-        `).join('') : `<tr><td colspan="5"><div class="empty">No hay clientes que coincidan.</div></td></tr>`}
+        `).join('') : `<tr><td colspan="6"><div class="empty">No hay clientes que coincidan.</div></td></tr>`}
       </tbody>
     </table>
   `;
@@ -778,7 +807,17 @@ function renderClientDetail(){
       </div>
 
       <div class="field-label">Links y carpetas</div>
-      ${c.links.map((l,i)=>`<div class="link-row"><a href="${l.url}" target="_blank">📁 ${l.label}</a><span onclick="removeLink('${c.id}',${i})" style="cursor:pointer;color:var(--text-secondary)">✕</span></div>`).join('') || '<div class="muted">Sin links todavía.</div>'}
+      <div class="folder-grid">
+        ${c.links.map((l,i)=>`
+          <div class="folder-card">
+            <div class="folder-card-img" onclick="event.stopPropagation(); startPhotoUpload('link', '${c.id}', ${i})" style="background-color:${l.image?'transparent':'#F0EEFB'};background-image:${l.image?`url(${l.image})`:'none'}">
+              ${l.image?'':'📁'}
+            </div>
+            <span class="folder-card-del" onclick="event.stopPropagation(); removeLink('${c.id}',${i})">✕</span>
+            <a class="folder-card-label" href="${l.url}" target="_blank">${l.label}</a>
+          </div>
+        `).join('') || '<div class="muted">Sin links todavía.</div>'}
+      </div>
       <div class="inline-form">
         <input id="link-label-${c.id}" placeholder="Nombre (ej: Carpeta Drive)">
         <input id="link-url-${c.id}" placeholder="URL">
@@ -889,7 +928,7 @@ function addLink(id){
   const label = document.getElementById('link-label-'+id).value.trim();
   const url = document.getElementById('link-url-'+id).value.trim();
   if(!label || !url) return;
-  state.clients.find(x=>x.id===id).links.push({label,url});
+  state.clients.find(x=>x.id===id).links.push({label,url,image:''});
   saveKey('clients'); renderClientDetail();
 }
 function removeLink(id,i){ state.clients.find(x=>x.id===id).links.splice(i,1); saveKey('clients'); renderClientDetail(); }
@@ -1067,6 +1106,7 @@ function renderBudgets(){
               </div>
               <div class="history-actions">
                 <button class="btn btn-ghost btn-sm" onclick="openDownloadModal('${b.id}')">⬇ PDF</button>
+                <button class="btn-icon" title="Eliminar presupuesto" onclick="deleteBudget('${b.id}')">🗑</button>
               </div>
             </div>
           `).join('') : '<div class="muted">Todavía no guardaste presupuestos.</div>'}
@@ -1206,6 +1246,15 @@ function saveBudget(){
   saveKey('budgets'); qEditingId=null; renderBudgets();
 }
 
+function deleteBudget(id){
+  const b = state.budgets.find(x=>x.id===id);
+  if(!b) return;
+  openConfirmModal('Eliminar presupuesto', `¿Seguro que querés eliminar el presupuesto de ${b.client} (${b.date})? Esta acción no se puede deshacer.`, ()=>{
+    state.budgets = state.budgets.filter(x=>x.id!==id);
+    if(qEditingId===id) qEditingId = null;
+    saveKey('budgets'); renderBudgets();
+  });
+}
 function loadBudgetIntoForm(id){
   const b = state.budgets.find(x=>x.id===id);
   if(!b) return;
@@ -1314,9 +1363,9 @@ function renderCalendar(){
           <div class="cal-cell ${cell.out?'out':''} ${isToday?'today':''}" ${cell.dateStr?`onclick="openEventModal('${cell.dateStr}')"`:''}>
             <div class="cal-daynum">${cell.day}</div>
             ${dayEvents.map(e=>`
-              <div class="event-chip ${e.done?'done':''}" style="background:${cbg(e.color)}; color:${ctx(e.color)}" onclick="event.stopPropagation(); toggleEventDone('${e.id}')">
-                <div class="event-avatar" style="background-size:cover;background-position:center;background-image:${(()=>{ const cl=state.clients.find(x=>x.name===e.client); return cl&&cl.photo?`url(${cl.photo})`:'none'; })()};background-color:${ctx(e.color)}">${(()=>{ const cl=state.clients.find(x=>x.name===e.client); return (cl&&cl.photo)?'' : (e.client?initials(e.client):'—'); })()}</div>
-                <div class="event-text">
+              <div class="event-chip ${e.done?'done':''}" style="background:${cbg(e.color)}; color:${ctx(e.color)}">
+                <div class="event-avatar" onclick="event.stopPropagation(); toggleEventDone('${e.id}')" style="background-size:cover;background-position:center;background-image:${(()=>{ const cl=state.clients.find(x=>x.name===e.client); return cl&&cl.photo?`url(${cl.photo})`:'none'; })()};background-color:${ctx(e.color)}">${(()=>{ const cl=state.clients.find(x=>x.name===e.client); return (cl&&cl.photo)?'' : (e.client?initials(e.client):'—'); })()}</div>
+                <div class="event-text" onclick="event.stopPropagation(); openEditEventModal('${e.id}')">
                   <span class="event-title">${e.done?'✓ ':''}${e.title}</span>
                   <span class="event-time">${e.start} - ${e.end}${e.client ? ' · '+e.client : ''}</span>
                 </div>
@@ -1336,7 +1385,7 @@ function openEventModal(dateStr){
     <h3>Nueva tarea — ${dateStr}</h3>
     <div class="field"><label>Título</label><input id="ne-title"></div>
     <div class="field"><label>Cliente</label>
-      <select id="ne-client">
+      <select id="ne-client" onchange="onEventClientChange()">
         <option value="">— Sin cliente —</option>
         ${state.clients.map(c=>`<option value="${c.name}" data-color="${c.color}">${c.name}</option>`).join('')}
       </select>
@@ -1345,20 +1394,89 @@ function openEventModal(dateStr){
       <div class="field"><label>Hora inicio</label><input type="time" id="ne-start" value="10:00"></div>
       <div class="field"><label>Hora fin</label><input type="time" id="ne-end" value="11:00"></div>
     </div>
+    <div class="field-label">Color de la tarea</div>
+    <div class="color-grid" id="ne-color-grid">
+      ${PALETTE.map((p,i)=>`<div class="color-dot ${i===0?'selected':''}" data-color="${p}" style="background:${cbg(p)}" onclick="selectEventColor('${p}', this)"></div>`).join('')}
+    </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
       <button class="btn btn-primary" onclick="saveNewEvent('${dateStr}')">Guardar</button>
     </div>
   `;
+  window._newEventColor = PALETTE[0];
   document.getElementById('modal-bg').classList.add('show');
+}
+function onEventClientChange(){
+  const sel = document.getElementById('ne-client');
+  const color = sel.selectedOptions[0]?.dataset.color;
+  if(color){
+    window._newEventColor = color;
+    document.querySelectorAll('#ne-color-grid .color-dot').forEach(d=>d.classList.toggle('selected', d.dataset.color===color));
+  }
+}
+function selectEventColor(color, el){
+  window._newEventColor = color;
+  el.parentElement.querySelectorAll('.color-dot').forEach(d=>d.classList.remove('selected'));
+  el.classList.add('selected');
 }
 function saveNewEvent(dateStr){
   const title = document.getElementById('ne-title').value.trim();
   if(!title) return;
   const sel = document.getElementById('ne-client');
-  const color = sel.selectedOptions[0]?.dataset.color || 'slate';
+  const color = window._newEventColor || sel.selectedOptions[0]?.dataset.color || 'slate';
   state.events.push({ id:crypto.randomUUID(), date:dateStr, title, client:sel.value, color, start:document.getElementById('ne-start').value, end:document.getElementById('ne-end').value, done:false });
   saveKey('events'); closeModal(); renderCalendar();
+}
+function openEditEventModal(id){
+  const e = state.events.find(x=>x.id===id);
+  if(!e) return;
+  document.getElementById('modal-content').innerHTML = `
+    <h3>Editar tarea — ${e.date}</h3>
+    <div class="field"><label>Título</label><input id="ee-title" value="${e.title}"></div>
+    <div class="field"><label>Cliente</label>
+      <select id="ee-client">
+        <option value="">— Sin cliente —</option>
+        ${state.clients.map(c=>`<option value="${c.name}" ${e.client===c.name?'selected':''}>${c.name}</option>`).join('')}
+      </select>
+    </div>
+    <div class="two-col">
+      <div class="field"><label>Hora inicio</label><input type="time" id="ee-start" value="${e.start}"></div>
+      <div class="field"><label>Hora fin</label><input type="time" id="ee-end" value="${e.end}"></div>
+    </div>
+    <div class="field-label">Color de la tarea</div>
+    <div class="color-grid" id="ee-color-grid">
+      ${PALETTE.map(p=>`<div class="color-dot ${e.color===p?'selected':''}" data-color="${p}" style="background:${cbg(p)}" onclick="selectEditEventColor('${p}', this)"></div>`).join('')}
+    </div>
+    <div class="modal-actions">
+      <button class="btn-icon" title="Eliminar tarea" onclick="deleteEvent('${e.id}')" style="margin-right:auto;">🗑</button>
+      <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveEditEvent('${e.id}')">Guardar</button>
+    </div>
+  `;
+  window._editEventColor = e.color;
+  document.getElementById('modal-bg').classList.add('show');
+}
+function selectEditEventColor(color, el){
+  window._editEventColor = color;
+  el.parentElement.querySelectorAll('.color-dot').forEach(d=>d.classList.remove('selected'));
+  el.classList.add('selected');
+}
+function saveEditEvent(id){
+  const e = state.events.find(x=>x.id===id);
+  const title = document.getElementById('ee-title').value.trim();
+  if(!title) return;
+  e.title = title;
+  e.client = document.getElementById('ee-client').value;
+  e.start = document.getElementById('ee-start').value;
+  e.end = document.getElementById('ee-end').value;
+  e.color = window._editEventColor || e.color;
+  saveKey('events'); closeModal(); renderCalendar();
+}
+function deleteEvent(id){
+  openConfirmModal('Eliminar tarea', '¿Seguro que querés eliminar esta tarea?', ()=>{
+    state.events = state.events.filter(x=>x.id!==id);
+    saveKey('events'); renderCalendar();
+  });
 }
 
 /* ---------------- PROSPECCIÓN ---------------- */
@@ -1405,13 +1523,14 @@ function renderProspects(){
     </div>
 
     <table class="data-table">
-      <thead><tr><th>Nombre / empresa</th><th>Para qué</th><th>Medio</th><th>Fecha</th><th>Estado</th><th>Notas</th></tr></thead>
+      <thead><tr><th style="width:24px"></th><th>Nombre / empresa</th><th>Para qué</th><th>Medio</th><th>Fecha</th><th>Estado</th><th>Notas</th></tr></thead>
       <tbody>
         ${filtered.length ? filtered.map(p=>{
           const medio = getMedio(p.medio);
           const st = getStatus(p.status);
           return `
-          <tr onclick="openProspectModal('${p.id}')">
+          <tr draggable="true" ondragstart="dragStartRow(event,'${p.id}')" ondragover="event.preventDefault()" ondrop="dropRow(event,'${p.id}','prospects',renderProspects)" onclick="openProspectModal('${p.id}')">
+            <td class="drag-handle" onclick="event.stopPropagation()">⠿</td>
             <td><div class="entity-cell"><div class="avatar" style="background-color:${p.photo?'transparent':cbg(p.color||'slate')};color:${ctx(p.color||'slate')};background-image:${p.photo?`url(${p.photo})`:'none'}">${p.photo?'':initials(p.name)}</div><div class="e-name">${p.name}</div></div></td>
             <td>${p.reason}</td>
             <td>${medio ? `<span class="badge" style="background:${cbg(medio.color)};color:${ctx(medio.color)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px">${MEDIO_ICONS[medio.key]}</svg>${medio.label}</span>` : '<span class="muted">—</span>'}</td>
@@ -1424,7 +1543,7 @@ function renderProspects(){
             </td>
             <td class="muted">${p.notes||''}</td>
           </tr>
-        `;}).join('') : `<tr><td colspan="6"><div class="empty">No hay prospectos que coincidan.</div></td></tr>`}
+        `;}).join('') : `<tr><td colspan="7"><div class="empty">No hay prospectos que coincidan.</div></td></tr>`}
       </tbody>
     </table>
   `;
@@ -1527,10 +1646,11 @@ function renderCollaborators(){
     </div>
 
     <table class="data-table">
-      <thead><tr><th>Nombre</th><th>Especialidad</th><th>Contacto</th><th>Precio</th><th>Calidad</th><th>Notas</th></tr></thead>
+      <thead><tr><th style="width:24px"></th><th>Nombre</th><th>Especialidad</th><th>Contacto</th><th>Precio</th><th>Calidad</th><th>Notas</th></tr></thead>
       <tbody>
         ${filtered.length ? filtered.map(c=>`
-          <tr onclick="openCollabModal('${c.id}')">
+          <tr draggable="true" ondragstart="dragStartRow(event,'${c.id}')" ondragover="event.preventDefault()" ondrop="dropRow(event,'${c.id}','collaborators',renderCollaborators)" onclick="openCollabModal('${c.id}')">
+            <td class="drag-handle" onclick="event.stopPropagation()">⠿</td>
             <td><div class="entity-cell"><div class="avatar" style="background-color:${c.photo?'transparent':cbg(c.color||'slate')};color:${ctx(c.color||'slate')};background-image:${c.photo?`url(${c.photo})`:'none'}">${c.photo?'':initials(c.name)}</div><div class="e-name">${c.name} ${c.portfolio?`<a href="${c.portfolio}" target="_blank" onclick="event.stopPropagation()" style="font-size:11px;color:var(--accent-dark)">↗</a>`:''}</div></div></td>
             <td><span class="badge" style="background:${cbg(specialtyColor(c.specialty))};color:${ctx(specialtyColor(c.specialty))}">${c.specialty}</span></td>
             <td>${c.contact}</td>
@@ -1538,7 +1658,7 @@ function renderCollaborators(){
             <td class="stars">${'★'.repeat(c.quality)}${'☆'.repeat(5-c.quality)}</td>
             <td class="muted">${c.notes||''}</td>
           </tr>
-        `).join('') : `<tr><td colspan="6"><div class="empty">No hay colaboradores que coincidan.</div></td></tr>`}
+        `).join('') : `<tr><td colspan="7"><div class="empty">No hay colaboradores que coincidan.</div></td></tr>`}
       </tbody>
     </table>
   `;
@@ -1599,4 +1719,5 @@ function closeModal(){ document.getElementById('modal-bg').classList.remove('sho
 initAuth();
 </script>
 </body>
+</html>
 </html>
