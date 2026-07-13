@@ -512,7 +512,7 @@ async function loadAll(){
 }
 function initials(name){ return (name||'').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase(); }
 function verifiedBadge(verified, clickable, id){
-  const img = `<img src="${VERIFIED_ICON}" style="width:16px;height:16px;display:block;${verified?'':'filter:grayscale(1);opacity:.35;'}">`;
+  const img = `<img src="${VERIFIED_ICON}" style="width:11px;height:11px;display:block;${verified?'':'filter:grayscale(1);opacity:.35;'}">`;
   return clickable
     ? `<span class="verified-badge" title="${verified?'Cliente verificado (tocá para quitar)':'Marcar como verificado'}" onclick="event.stopPropagation(); toggleClientVerified('${id}')">${img}</span>`
     : (verified ? `<span class="verified-badge" title="Cliente verificado">${img}</span>` : '');
@@ -1016,7 +1016,7 @@ function openClientModal(){
     <div class="field"><label>Estado</label>
       <select id="nc-status"><option value="activo">Activo</option><option value="inactivo">Inactivo</option><option value="recurrente">Recurrente</option></select>
     </div>
-    <label class="checkbox-row"><input type="checkbox" id="nc-verified"> <img src="${VERIFIED_ICON}" style="width:15px;height:15px;"> Marcar como cliente verificado</label>
+    <label class="checkbox-row"><input type="checkbox" id="nc-verified"> <img src="${VERIFIED_ICON}" style="width:12px;height:12px;"> Marcar como cliente verificado</label>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Cancelar</button>
       <button class="btn btn-primary" onclick="saveNewClient()">Guardar</button>
